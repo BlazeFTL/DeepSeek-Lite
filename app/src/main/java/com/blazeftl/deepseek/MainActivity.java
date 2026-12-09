@@ -58,6 +58,7 @@ import android.net.Uri;
 
 import androidx.core.content.FileProvider;
 import androidx.webkit.URLUtilCompat;
+import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
@@ -316,6 +317,10 @@ public class MainActivity extends Activity {
         //Enable some WebView features
         //Set once at startup and kept, so the page never switches layout under the user
         chatWebSettings.setUserAgentString(modUserAgent());
+        //WebView adds X-Requested-With: <package name> to every request, which names this app. An empty allow list removes it.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(chatWebSettings, Collections.<String>emptySet());
+        }
         chatWebSettings.setJavaScriptEnabled(true);
         chatWebSettings.setCacheMode(WebSettings.LOAD_DEFAULT);
         chatWebSettings.setDomStorageEnabled(true);
