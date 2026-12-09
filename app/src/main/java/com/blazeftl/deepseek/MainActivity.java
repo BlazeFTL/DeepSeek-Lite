@@ -32,6 +32,8 @@ import android.media.MediaScannerConnection;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
@@ -102,6 +104,8 @@ public class MainActivity extends Activity {
     private final static int CAPTURE_REQUEST_CODE = 2;
     private final static int FOLDER_REQUEST_CODE = 3;
     private static final String BQ_JS_OBJECT = "deepseekLiteBq";
+    private String pickMode;  //"photos" or "camera", set by the + menu for the next file chooser only
+    private long pickModeAt = 0;
     private File captureFile;  //file the camera app writes to, for <input capture>
     private Uri captureUri;
     private final static int STORAGE_PERMISSION_REQUEST_CODE = 101;
@@ -164,11 +168,15 @@ public class MainActivity extends Activity {
                 Log.d(TAG, "[onShowFileChooser] mode=" + fileChooserParams.getMode() + " capture=" + fileChooserParams.isCaptureEnabled()
                         + " accept=" + java.util.Arrays.toString(fileChooserParams.getAcceptTypes()));
 
-                //The page asked for the camera (<input capture>). createIntent() cannot do that and opens the file picker.
+                String mode = takePickMode();  //Camera / Upload Photos in the + menu
+
+                //The page asked for the camera (<input capture>), or the + menu did. createIntent() cannot do that and opens the file picker.
+                if ("camera".equals(mode) && startCapture(new String[]{"image/*"})) return true;
                 if (fileChooserParams.isCaptureEnabled() && startCapture(fileChooserParams.getAcceptTypes())) return true;
 
                 try {
-                    startActivityForResult(pickerIntent(fileChooserParams), FILE_CHOOSER_REQUEST_CODE);
+                    Intent picker = "photos".equals(mode) ? photosIntent() : pickerIntent(fileChooserParams);
+                    startActivityForResult(picker, FILE_CHOOSER_REQUEST_CODE);
                 } catch (android.content.ActivityNotFoundException e) {
                     finishUpload(null);
                 }
@@ -267,12 +275,26 @@ public class MainActivity extends Activity {
                     Collections.singleton(DEEPSEEK_ORIGIN));
         }
 
+        //Thinking block: open while the model thinks, collapsed once it is done and in old chats
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(chatWebView, readAsset("think_collapse.js"),
+                    Collections.singleton(DEEPSEEK_ORIGIN));
+        }
+
         //+ button in the message box. Replaces the paperclip with a menu: files, folders, GitHub/GitLab/Codeberg/HuggingFace repos, web pages.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 WebViewCompat.addWebMessageListener(chatWebView, BQ_JS_OBJECT, Collections.singleton(DEEPSEEK_ORIGIN),
                         (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
-                            if (isMainFrame && "pickFolder".equals(message.getData())) launchFolderPicker();
+                            String data = message.getData();
+                            if (!isMainFrame || data == null) return;
+                            if ("pickFolder".equals(data)) {
+                                launchFolderPicker();
+                            } else if ("pick:photos".equals(data) || "pick:camera".equals(data)) {
+                                pickMode = data.substring(5);
+                                pickModeAt = SystemClock.uptimeMillis();
+                                replyProxy.postMessage("ok");  //the page opens the chooser after this
+                            }
                         });
             }
             WebViewCompat.addDocumentStartJavaScript(chatWebView,
@@ -317,6 +339,31 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (isAssistIntent(intent) && chatWebView != null) focusPrompt();
+    }
+
+    //Mode set by the + menu lasts for the next chooser only, and expires if the chooser never opens
+    private String takePickMode() {
+        String mode = pickMode;
+        long at = pickModeAt;
+        pickMode = null;
+        pickModeAt = 0;
+        return mode != null && SystemClock.uptimeMillis() - at < 5000 ? mode : null;
+    }
+
+    //Upload Photos: the Files app opened at Images. Every file stays selectable and the other folders stay reachable, like Upload File.
+    private static Intent photosIntent() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+                        DocumentsContract.buildDocumentUri("com.android.providers.media.documents", "images_root"));
+            } catch (RuntimeException ignored) {
+            }
+        }
+        return intent;
     }
 
     //Folder picked for the + menu. The picked folder is read through /__bq/file, no storage permission needed.

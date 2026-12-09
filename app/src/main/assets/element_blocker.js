@@ -985,6 +985,22 @@
     else positionHl();
     placePanel();
 
+    // Fullscreen code viewer covers the top bar: sit left of its Copy / Download / Close buttons instead of on top of them.
+    var oa = document.querySelector('.ftl-overlay .ftl-actions');
+    if (oa) {
+      var q = oa.getBoundingClientRect();
+      if (q.width && q.height) {
+        var os = Math.round(Math.min(Math.max(q.height, 28), 40));
+        hdr.style.display = 'flex';
+        hdr.style.width = os + 'px';
+        hdr.style.height = os + 'px';
+        hdr.style.right = 'auto';
+        hdr.style.left = Math.round(Math.max(0, q.left - os - 8)) + 'px';
+        hdr.style.top = Math.round(q.top + (q.height - os) / 2) + 'px';
+        return;
+      }
+    }
+
     var cand = findAvatar();
     if (cand && cand !== st.avatar && visible(cand)) {
       clearShift();
@@ -1220,6 +1236,7 @@
     bindPickEvents();
     setInterval(sync, 350);
     window.addEventListener('resize', sync);
+    window.addEventListener('ftl-overlay', sync);
     sync();
   }
 

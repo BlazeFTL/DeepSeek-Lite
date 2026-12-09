@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-// DeepSeek Code Collapser v3.2. Injected at document start, so the body waits for the DOM.
+// DeepSeek Code Collapser v3.3. Injected at document start, so the body waits for the DOM.
 if (window.top !== window || window.__ftlCodeCollapser) return;
 window.__ftlCodeCollapser = true;
 
@@ -65,6 +65,7 @@ const teardown = () => {
   if (ov) ov.remove();
   ov = null;
   document.removeEventListener('keydown', onKey);
+  window.dispatchEvent(new Event('ftl-overlay'));  //element blocker button moves back
 };
 const closeFull = () => {
   if (!ov) return;
@@ -138,6 +139,7 @@ const openFull = (w, pre) => {
   panel.append(head, body);
   ov.appendChild(panel);
   document.body.appendChild(ov);
+  window.dispatchEvent(new Event('ftl-overlay'));  //element blocker button moves clear of Copy / Download / Close
   document.addEventListener('keydown', onKey);
   closeBtn.addEventListener('click', closeFull);
   ov.addEventListener('click', e => { if (e.target === ov) closeFull(); });
