@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
     private String urlToLoad = "https://chat.deepseek.com/";
     private static final String THEME_JS_OBJECT = "deepseekLiteTheme";
     private AssetCache assetCache;
+    private BqBridge bq;  //backs the + attach menu: folder scan, fetching repos and web pages
     private boolean focusPromptPending = false;  //opened as the digital assistant, focus the prompt once the page is ready
     private final android.os.Handler barHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable barSampler = this::sampleBars;
@@ -99,6 +100,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> mUploadMessage;
     private final static int FILE_CHOOSER_REQUEST_CODE = 1;
     private final static int CAPTURE_REQUEST_CODE = 2;
+    private final static int FOLDER_REQUEST_CODE = 3;
+    private static final String BQ_JS_OBJECT = "deepseekLiteBq";
     private File captureFile;  //file the camera app writes to, for <input capture>
     private Uri captureUri;
     private final static int STORAGE_PERMISSION_REQUEST_CODE = 101;
@@ -130,6 +133,7 @@ public class MainActivity extends Activity {
         //Create the WebView
         chatWebView = findViewById(R.id.chatWebView);
         assetCache = new AssetCache(getApplicationContext());
+        bq = new BqBridge(this, chatWebView);
         pageColor = savedBarColor();
         chatWebView.setBackgroundColor(pageColor);
         applySystemBars(pageColor, navFor(pageColor));
@@ -182,7 +186,8 @@ public class MainActivity extends Activity {
             //Static DeepSeek files come from the disk cache, analytics requests are dropped
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return assetCache.intercept(request);
+                android.webkit.WebResourceResponse own = bq.intercept(request);
+                return own != null ? own : assetCache.intercept(request);
             }
 
             @Override
@@ -262,6 +267,19 @@ public class MainActivity extends Activity {
                     Collections.singleton(DEEPSEEK_ORIGIN));
         }
 
+        //+ button in the message box. Replaces the paperclip with a menu: files, folders, GitHub/GitLab/Codeberg/HuggingFace repos, web pages.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                WebViewCompat.addWebMessageListener(chatWebView, BQ_JS_OBJECT, Collections.singleton(DEEPSEEK_ORIGIN),
+                        (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                            if (isMainFrame && "pickFolder".equals(message.getData())) launchFolderPicker();
+                        });
+            }
+            WebViewCompat.addDocumentStartJavaScript(chatWebView,
+                    readAsset("better_attach.js").replace("__BQ_TOKEN__", bq.token),
+                    Collections.singleton(DEEPSEEK_ORIGIN));
+        }
+
         //System bars follow the page colour, which DeepSeek switches between light and dark itself
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
                 && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -299,6 +317,15 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (isAssistIntent(intent) && chatWebView != null) focusPrompt();
+    }
+
+    //Folder picked for the + menu. The picked folder is read through /__bq/file, no storage permission needed.
+    private void launchFolderPicker() {
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER_REQUEST_CODE);
+        } catch (android.content.ActivityNotFoundException e) {
+            bq.folderCancelled();
+        }
     }
 
     private static boolean isAssistIntent(Intent intent) {
@@ -565,6 +592,7 @@ public class MainActivity extends Activity {
     //Everything it looks for is stable: ds-modal-* classes, chat links (/chat/s/), the .the-header bar. No hashed class names.
     private static final String BACK_JS = "(function(){"
             + "function v(e){var r=e.getBoundingClientRect(),c=getComputedStyle(e);return r.width>0&&r.height>0&&c.visibility!=='hidden'&&c.display!=='none';}"
+            + "if(window.__bqBack&&window.__bqBack())return true;"
             + "var ov=document.querySelector('.ftl-overlay');"
             + "if(ov){var cb=ov.querySelector('.ftl-hbtn[title=\"Close\"]');if(cb){cb.click();return true;}}"
             + "var m=document.querySelectorAll('.ds-modal-wrapper:not(.ds-modal-wrapper--hide)');"
@@ -836,6 +864,10 @@ public class MainActivity extends Activity {
             }
             if (result == null && file != null) file.delete();  //cancelled, drop the empty file
             finishUpload(result);
+        } else if (requestCode == FOLDER_REQUEST_CODE) {
+            Uri tree = resultCode == RESULT_OK && intent != null ? intent.getData() : null;
+            if (tree == null) bq.folderCancelled();
+            else bq.scanTree(tree);
         }
     }
 
