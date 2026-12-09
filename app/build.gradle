@@ -15,25 +15,23 @@ android {
     }
 
     signingConfigs {
-        //Fixed key from the repository secrets. Every build is then signed by the same key and installs over the last one.
-        //Without KEYSTORE_FILE (local builds) Gradle uses its own debug key.
-        ci {
-            def keystore = System.getenv("KEYSTORE_FILE")
-            if (keystore) {
-                storeFile file(keystore)
-                storePassword System.getenv("KEYSTORE_PASSWORD")
-                keyAlias System.getenv("KEY_ALIAS")
-                keyPassword System.getenv("KEY_PASSWORD")
-            }
+        //Fixed key committed in the repository. Every build, local or from GitHub Actions, is signed by the same key and installs over the last one.
+        //The key is public, so the signature only proves "same key as before", not who built the APK.
+        ftl {
+            storeFile file('ftl-signing.p12')
+            storeType 'pkcs12'
+            storePassword 'ftl-deepseek-lite'
+            keyAlias 'ftl'
+            keyPassword 'ftl-deepseek-lite'
         }
     }
 
     buildTypes {
         debug {
-            if (System.getenv("KEYSTORE_FILE")) signingConfig signingConfigs.ci
+            signingConfig signingConfigs.ftl
         }
         release {
-            if (System.getenv("KEYSTORE_FILE")) signingConfig signingConfigs.ci
+            signingConfig signingConfigs.ftl
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

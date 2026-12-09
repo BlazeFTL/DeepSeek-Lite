@@ -256,6 +256,12 @@ public class MainActivity extends Activity {
                     Collections.singleton(DEEPSEEK_ORIGIN));
         }
 
+        //Collapses long code blocks to 10 lines, fullscreen viewer with line numbers
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(chatWebView, readAsset("code_blocks.js"),
+                    Collections.singleton(DEEPSEEK_ORIGIN));
+        }
+
         //System bars follow the page colour, which DeepSeek switches between light and dark itself
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
                 && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -555,18 +561,33 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    //Back closes an open dialog or the mobile sidebar first. Otherwise it goes back in history, then leaves.
+    //Back closes the code viewer, an open dialog or the mobile sidebar first. Otherwise it goes back in history, then leaves.
+    //Everything it looks for is stable: ds-modal-* classes, chat links (/chat/s/), the .the-header bar. No hashed class names.
     private static final String BACK_JS = "(function(){"
             + "function v(e){var r=e.getBoundingClientRect(),c=getComputedStyle(e);return r.width>0&&r.height>0&&c.visibility!=='hidden'&&c.display!=='none';}"
+            + "var ov=document.querySelector('.ftl-overlay');"
+            + "if(ov){var cb=ov.querySelector('.ftl-hbtn[title=\"Close\"]');if(cb){cb.click();return true;}}"
             + "var m=document.querySelectorAll('.ds-modal-wrapper:not(.ds-modal-wrapper--hide)');"
             + "for(var i=m.length-1;i>=0;i--){if(!v(m[i]))continue;"
             + "var x=m[i].querySelector('.ds-modal-content__close');if(x){x.click();return true;}"
             + "var o=m[i].querySelector('.ds-modal-overlay');if(o){o.click();return true;}}"
-            + "if(window.innerWidth<768){var e=document.elementFromPoint(window.innerWidth-6,window.innerHeight/2);"
-            + "for(var k=0;e&&k<4&&e!==document.body&&e!==document.documentElement;k++,e=e.parentElement){"
-            + "var c=getComputedStyle(e),r=e.getBoundingClientRect(),a=c.backgroundColor.match(/[\\d.]+/g);"
-            + "if((c.position==='fixed'||c.position==='absolute')&&r.width>=window.innerWidth*0.9&&r.height>=window.innerHeight*0.9"
-            + "&&a&&a.length>=4&&+a[3]>0&&+a[3]<0.95){e.click();return true;}}}"
+            + "var W=window.innerWidth,H=window.innerHeight;"
+            + "if(W<768){"
+            + "var l=document.querySelectorAll('a[href*=\"/chat/s/\"]'),a=null;"
+            + "for(var j=0;j<l.length;j++){if(v(l[j])&&l[j].getBoundingClientRect().right>0){a=l[j];break;}}"
+            + "if(a){"
+            + "var side=null;"
+            + "for(var p=a.parentElement;p&&p!==document.body;p=p.parentElement){"
+            + "var q=p.getBoundingClientRect();"
+            + "if(q.width>=W*0.95)break;"
+            + "if(q.width>0&&q.height>=H*0.8)side=p;}"
+            + "if(side){"
+            + "var sr=side.getBoundingClientRect();"
+            + "if(sr.right<W-8){"
+            + "var t=document.elementFromPoint(Math.min(W-2,sr.right+8),H/2);"
+            + "if(t&&!side.contains(t)&&t!==document.body&&t!==document.documentElement&&!t.children.length&&!t.textContent.trim()){t.click();return true;}}"
+            + "var h=document.querySelector('.the-header [role=\"button\"]');"
+            + "if(h){h.click();return true;}}}}"
             + "return false;})()";
 
     private void handleBack() {

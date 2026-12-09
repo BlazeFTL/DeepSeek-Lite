@@ -57,19 +57,6 @@ jobs:
           echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
           echo "Building $name (build $code)"
 
-      - name: Signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            [ -n "${!v}" ] || { echo "::error::Repository secret $v is missing. Without a fixed key every build gets a new signature and cannot update an installed app."; exit 1; }
-          done
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-
       - uses: actions/setup-java@v4
         with:
           java-version: 17
@@ -77,10 +64,6 @@ jobs:
           cache: gradle
 
       - name: Build APK
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
@@ -100,7 +83,7 @@ jobs:
           "$tool" verify --print-certs "out/$APK" > cert.txt
           grep -E "certificate (DN|SHA-256)" cert.txt
           if grep -q "Android Debug" cert.txt; then
-            echo "::error::APK is signed with the throwaway debug key, not the fixed key"
+            echo "::error::APK is signed with the throwaway debug key, not the fixed key in app/ftl-signing.p12"
             exit 1
           fi
 
