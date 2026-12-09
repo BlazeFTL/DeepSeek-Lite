@@ -350,11 +350,11 @@ public class MainActivity extends Activity {
         return mode != null && SystemClock.uptimeMillis() - at < 5000 ? mode : null;
     }
 
-    //Upload Photos: the Files app opened at Images. Every file stays selectable and the other folders stay reachable, like Upload File.
+    //Upload Photos: the Files app (not the system photo picker), images only. Recent lists photos, other file types are not offered.
     private static Intent photosIntent() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
+        intent.setType("image/*");
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
