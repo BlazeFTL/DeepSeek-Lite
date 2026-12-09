@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name" translatable="false">DeepSeek Lite</string>
+    <string name="error_copy">Please select and copy text manually</string>
+    <string name="download">Download started:</string>
+    <string name="download_saved">Saved to Downloads:</string>
+    <string name="download_failed">Download failed</string>
+</resources>

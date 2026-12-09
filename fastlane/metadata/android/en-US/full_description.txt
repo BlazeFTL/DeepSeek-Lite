@@ -1,0 +1,8 @@
+DeepSeek Lite opens chat.deepseek.com in its own window, without the browser around it.
+
+Element Blocker: tap the shield button in the top bar, then tap any part of the page to hide it for good.
+System bars match the page in light and dark mode.
+Static files are cached on the phone and analytics requests are dropped.
+Pick several files at once, take photos, save downloads, and open it from long-press home as your assistant.
+
+Unofficial. Not affiliated with DeepSeek.
