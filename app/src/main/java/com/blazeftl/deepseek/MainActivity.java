@@ -78,6 +78,8 @@ import java.util.Locale;
 public class MainActivity extends Activity {
 
     private WebView chatWebView = null;
+    private static final String STATE_URL = "url";
+    private String goneUrl;
     private WebSettings chatWebSettings = null;
     private CookieManager chatCookieManager = null;
     private final Context context = this;
@@ -124,6 +126,13 @@ public class MainActivity extends Activity {
     protected void onPause() {
         if (chatCookieManager!=null) chatCookieManager.flush();
         super.onPause();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (chatWebView != null) chatWebView.saveState(outState);
+        else if (goneUrl != null) outState.putString(STATE_URL, goneUrl);
     }
 
     @Override
@@ -197,6 +206,17 @@ public class MainActivity extends Activity {
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 android.webkit.WebResourceResponse own = bq.intercept(request);
                 return own != null ? own : assetCache.intercept(request);
+            }
+
+            @TargetApi(Build.VERSION_CODES.O)
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                goneUrl = view.getUrl();
+                chatWebView = null;
+                ((android.view.ViewGroup) view.getParent()).removeView(view);
+                view.destroy();
+                recreate();
+                return true;
             }
 
             @Override
@@ -336,7 +356,12 @@ public class MainActivity extends Activity {
 
         //Load DeepSeek
         focusPromptPending = isAssistIntent(getIntent());
-        chatWebView.loadUrl(urlToLoad);
+        String lastUrl = savedInstanceState != null ? savedInstanceState.getString(STATE_URL) : null;
+        if (lastUrl != null) {
+            chatWebView.loadUrl(lastUrl);
+        } else if (savedInstanceState == null || chatWebView.restoreState(savedInstanceState) == null) {
+            chatWebView.loadUrl(urlToLoad);
+        }
     }
 
     @Override
