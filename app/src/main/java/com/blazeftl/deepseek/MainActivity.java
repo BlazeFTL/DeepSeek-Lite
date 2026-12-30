@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
     private static final String THEME_JS_OBJECT = "deepseekLiteTheme";
     private AssetCache assetCache;
     private BqBridge bq;  //backs the + attach menu: folder scan, fetching repos and web pages
+    private Updater updater;
     private boolean focusPromptPending = false;  //opened as the digital assistant, focus the prompt once the page is ready
     private final android.os.Handler barHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable barSampler = this::sampleBars;
@@ -124,6 +125,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (updater != null) updater.pause();
         if (chatCookieManager!=null) chatCookieManager.flush();
         super.onPause();
     }
@@ -362,6 +364,9 @@ public class MainActivity extends Activity {
         } else if (savedInstanceState == null || chatWebView.restoreState(savedInstanceState) == null) {
             chatWebView.loadUrl(urlToLoad);
         }
+
+        updater = new Updater(this, () -> !isLight(pageColor));
+        updater.check();
     }
 
     @Override
@@ -658,10 +663,12 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         scheduleBarSample();
+        if (updater != null) updater.resume();
     }
 
     @Override
     protected void onDestroy() {
+        if (updater != null) updater.destroy();
         super.onDestroy();
     }
 

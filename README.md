@@ -43,6 +43,7 @@
 | **Think Collapser** | Thinking blocks collapse once the model is done. |
 | **Matching bars** | Status and navigation bars follow light and dark mode. |
 | **Lightweight** | Static files cached on disk. Analytics hosts dropped. |
+| **In-app updates** | Checks GitHub Releases, shows the changelog, installs and reopens. |
 
 ## Install
 
@@ -51,6 +52,8 @@
 3. Open **DeepSeek Lite** and sign in.
 
 Every build uses the same signing key, so updates install over the previous version.
+
+The app checks for updates on start. Automatic reopening on Android 10+ needs **Display over other apps**.
 
 ## Features
 
@@ -109,12 +112,18 @@ No secrets needed.
 
 The `Build APK` workflow (`.github/workflows/BuildFork.yml`) builds the APK and signs it with the key in `app/ftl-signing.p12`. Every build, from Actions or local, has the same signature.
 
-Run the workflow manually with **Create a release** to publish `DeepSeek-Lite-vX.Y.Z.apk`. Add **Bump the version** to raise the patch number first.
+Run the workflow manually with these options:
+
+| Option | Action |
+| --- | --- |
+| **Create a release** | Publish `DeepSeek-Lite-vX.Y.Z.apk` with a generated changelog. |
+| **Bump version** | 1.0.0, 1.0.1 ... 1.0.9, 1.1.0. |
+| **Shrink APK** | R8, resource shrinking, image optimization. On by default. |
 
 Local build:
 
 ```sh
-./gradlew assembleDebug
+./gradlew assembleRelease
 ```
 
 > [!WARNING]
@@ -135,6 +144,7 @@ Local build:
 | `assets/download_capture.js` | Takes over `blob:` / `data:` downloads in every frame. |
 | `BqBridge.java` | Serves `/__bq/fetch` (public https only, local network blocked) and `/__bq/file` (picked folder) to the page. Both need a random per-launch token. |
 | `AssetCache.java` | Disk cache and analytics blocklist. |
+| `Updater.java`, `UpdateReceiver.java` | In-app update, install and reopen. |
 | `app/ftl-signing.p12` | Fixed signing key. |
 
 </details>
