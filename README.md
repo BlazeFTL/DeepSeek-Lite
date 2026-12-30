@@ -43,7 +43,7 @@
 | **Think Collapser** | Thinking blocks collapse once the model is done. |
 | **Matching bars** | Status and navigation bars follow light and dark mode. |
 | **Lightweight** | Static files cached on disk. Analytics hosts dropped. |
-| **In-app updates** | Checks GitHub Releases, shows the changelog, installs and reopens. |
+| **In-app updates** | Checks GitHub Releases, shows the changelog, installs; reopen with one tap. |
 
 ## Install
 
@@ -53,7 +53,7 @@
 
 Every build uses the same signing key, so updates install over the previous version.
 
-The app checks for updates on start. Automatic reopening on Android 10+ needs **Display over other apps**.
+The app checks for updates on start. After installing, tap **Open** in the installer. Android 9 and older reopens automatically.
 
 ## Features
 

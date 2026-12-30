@@ -2,10 +2,8 @@ package com.blazeftl.deepseek;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
-import android.content.pm.PackageInstaller;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -23,12 +21,13 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.core.content.FileProvider;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -52,7 +51,6 @@ final class Updater {
     private static final long CHECK_GAP = 30 * 60 * 1000L;
 
     private static long lastCheck = -CHECK_GAP;
-    private static Updater active;
 
     private final Activity activity;
     private final Theme theme;
@@ -71,13 +69,11 @@ final class Updater {
     private File ready;
     private boolean resumed;
     private boolean waiting;
-    private boolean overlayAsked;
     private volatile boolean cancelled;
 
     Updater(Activity activity, Theme theme) {
         this.activity = activity;
         this.theme = theme;
-        active = this;
     }
 
     void check() {
@@ -85,7 +81,7 @@ final class Updater {
         lastCheck = SystemClock.elapsedRealtime();
         new Thread(() -> {
             try {
-                new File(activity.getCacheDir(), "update.apk").delete();
+                apkFile().delete();
                 HttpURLConnection c = open(LATEST);
                 JSONObject release;
                 try (InputStream in = c.getInputStream()) {
@@ -132,12 +128,6 @@ final class Updater {
         cancelled = true;
         if (dialog != null) dialog.dismiss();
         dialog = null;
-        if (active == this) active = null;
-    }
-
-    static void installFailed(String reason) {
-        Updater u = active;
-        if (u != null) u.activity.runOnUiThread(() -> u.fail(reason));
     }
 
     private void show() {
@@ -217,12 +207,6 @@ final class Updater {
             openSettings(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !Settings.canDrawOverlays(activity) && !overlayAsked) {
-            overlayAsked = true;
-            message("To reopen automatically after updating, allow Display over other apps.");
-            buttons("Allow", () -> openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION), "Skip", this::download);
-            return;
-        }
         download();
     }
 
@@ -253,7 +237,8 @@ final class Updater {
             close();
         });
         new Thread(() -> {
-            File apk = new File(activity.getCacheDir(), "update.apk");
+            File apk = apkFile();
+            apk.getParentFile().mkdirs();
             try {
                 HttpURLConnection c = open(url);
                 MessageDigest sha = MessageDigest.getInstance("SHA-256");
@@ -304,47 +289,38 @@ final class Updater {
         }).start();
     }
 
+    private File apkFile() {
+        return new File(activity.getCacheDir(), "update/update.apk");
+    }
+
     private void install() {
         File apk = ready;
         ready = null;
-        message("Installing\u2026");
-        bar.setIndeterminate(true);
-        buttons(null, null, null, null);
-        new Thread(() -> {
-            PackageInstaller installer = activity.getPackageManager().getPackageInstaller();
-            int id = -1;
-            try {
-                PackageInstaller.SessionParams params =
-                        new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                params.setAppPackageName(activity.getPackageName());
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
-                }
-                id = installer.createSession(params);
-                try (PackageInstaller.Session session = installer.openSession(id)) {
-                    try (InputStream in = new FileInputStream(apk);
-                         OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
-                        copy(in, out);
-                        session.fsync(out);
-                    }
-                    Intent result = new Intent(activity, UpdateReceiver.class).setAction(UpdateReceiver.ACTION_STATUS);
-                    int flags = PendingIntent.FLAG_UPDATE_CURRENT
-                            | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
-                    activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
-                            .putLong(KEY_RELAUNCH, System.currentTimeMillis()).commit();
-                    session.commit(PendingIntent.getBroadcast(activity, id, result, flags).getIntentSender());
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "install failed", e);
-                if (id != -1) {
-                    try {
-                        installer.abandonSession(id);
-                    } catch (RuntimeException ignored) {
-                    }
-                }
-                activity.runOnUiThread(() -> fail(e.getMessage()));
+        bar.setVisibility(View.GONE);
+        install(apk);
+    }
+
+    private void install(File apk) {
+        message("Confirm the install, then tap Open.");
+        buttons("Install", () -> install(apk), "Close", this::close);
+        try {
+            Uri uri;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", apk);
+            } else {
+                apk.getParentFile().setExecutable(true, false);
+                apk.setReadable(true, false);
+                uri = Uri.fromFile(apk);
             }
-        }).start();
+            activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
+                    .putLong(KEY_RELAUNCH, System.currentTimeMillis()).commit();
+            activity.startActivity(new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (RuntimeException e) {
+            Log.w(TAG, "install failed", e);
+            fail(e.getMessage());
+        }
     }
 
     private void fail(String reason) {
